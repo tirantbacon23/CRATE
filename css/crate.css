@@ -7357,3 +7357,7 @@ input.mcd-filled { border-color: rgba(127,209,185,.6) !important; }
 .acc-who { min-width: 0; flex: 1; font-size: 14px; } .acc-who .bpd-mut { font-size: 12px; }
 .acc-note { margin: 4px 0 0; font-size: 13px; color: #C9C3B8; font-style: italic; }
 .acc-acts { display: flex; gap: 8px; align-items: center; font-size: 12px; }
+
+/* (1.135.229) Under "Your session expired": what sent you back (see authRefusalText in js/02-auth.js) */
+.auth-gate-why { margin: 6px auto 0; max-width: 340px; font: 11px/1.5 'IBM Plex Mono', monospace; color: var(--text-dim); overflow-wrap: anywhere; }
+.auth-gate-why[hidden] { display: none; }

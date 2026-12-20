@@ -610,7 +610,7 @@ function postIsBackgroundAsk(payload) { return /^(access|master)/.test(String(pa
 function postUpdate(payload, retried) {
   if (!retried) payload = postWithAlbumIds(payload);
   const idToken = getStoredIdToken();
-  if (!idToken) { handleAuthError(); return Promise.reject(new Error('unauthorized')); }
+  if (!idToken) { authNoteRefusal('saving (' + ((payload && payload.action) || '?') + ')', null); handleAuthError(); return Promise.reject(new Error('unauthorized')); }
   const exp = tokenExpMs(idToken);
   if (!retried && exp && exp < Date.now() + 30000) return authRenew().then(() => postUpdate(payload, true));          // about to run out: renew first (see authRenew)
   catalogWriteStart();                                              // a quiet sync reading the sheet meanwhile is done again (see catalogWrites)
@@ -624,6 +624,7 @@ function postUpdate(payload, retried) {
       throw new Error('unauthorized');
     }
     if (isAuthError(data)) {                                        // refused: renew the token quietly and send the same change again, once
+      authNoteRefusal('saving (' + ((payload && payload.action) || '?') + ')', data, !!retried);
       if (data.reason === 'not_allowed') { handleAuthError(authRefusedMessage(data)); throw new Error('unauthorized'); }          // (1.121.0) renewing won't help
       if (!retried) return authRenew().then(ok => { if (ok) return postUpdate(payload, true); handleAuthError(); throw new Error('unauthorized'); });
       handleAuthError(); throw new Error('unauthorized');

@@ -58,11 +58,34 @@ function authRefusedMessage(data) {
   }
   return '';
 }
+// (1.135.229) WHY: the sign-in screen also says, in small print, what sent you there: this CRATE's version, which request the backend
+// refused, its reason, and what sign-in that request carried (a CRATE session or Google's, how old, when it runs out). "Your session
+// expired" covers several different causes; this tells them apart from one screenshot. Nothing secret is shown (no token, no address).
+let authRefusal = null;
+function authNoteRefusal(what, data, after) {
+  authRefusal = { what, after: !!after, reason: (data && data.reason) || '', error: data ? (data.error || data.message || '') : 'nothing stored', token: getStoredIdToken() || '' };
+}
+function authRefusalText(r) {
+  if (!r) return '';
+  const now = Date.now(), p = decodeJwtPayload(r.token) || {}, min = (ms) => Math.round(ms / 60000);
+  const kind = !r.token ? 'no sign-in' : isCrateSession(r.token) ? 'a CRATE session' : 'a Google sign-in';
+  const bits = [`CRATE ${typeof APP_VERSION === 'string' ? APP_VERSION : '?'}`, `refused: ${r.what}${r.after ? ' (after renewing the sign-in)' : ''}`, `backend said: ${[r.error, r.reason].filter(Boolean).join(', ') || 'no reason given'}`, `it carried ${kind}`];
+  if (p.iat) bits.push(p.iat * 1000 > now + 120000 ? `issued ${min(p.iat * 1000 - now)} min in the FUTURE (this computer's clock is behind)` : `issued ${min(now - p.iat * 1000)} min ago`);
+  if (p.exp) bits.push(p.exp * 1000 > now ? `runs out in ${min(p.exp * 1000 - now)} min` : `ran out ${min(now - p.exp * 1000)} min ago`);
+  return bits.join(' \u00b7 ');
+}
 function handleAuthError(message) {
+  const why = authRefusalText(authRefusal); authRefusal = null;
+  if (why) console.warn('[CRATE sign-in] back to the sign-in screen:', why);
   clearStoredIdToken();
   appEntered = false;
   el.app.hidden = true;
   showAuthGate(message || 'Your session expired — sign in again to continue.');
+  if (why && el.authGateStatus && el.authGateStatus.parentNode) {
+    let small = document.getElementById('authGateWhy');
+    if (!small) { small = document.createElement('p'); small.id = 'authGateWhy'; small.className = 'auth-gate-why'; el.authGateStatus.parentNode.insertBefore(small, el.authGateStatus.nextSibling); }
+    small.textContent = why; small.hidden = false;
+  }
 }
 
 // ---- Staying signed in ----
@@ -120,6 +143,7 @@ function scheduleAuthRenew() {                                      // the next 
 
 function showAuthGate(message) {
   el.authGate.hidden = false;
+  { const w = document.getElementById('authGateWhy'); if (w) w.hidden = true; }          // (an earlier explanation: handleAuthError shows the new one)
   if (message) {
     el.authGateStatus.textContent = message;
     el.authGateStatus.hidden = false;

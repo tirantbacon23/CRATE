@@ -1479,3 +1479,17 @@ suite('A refused background question never signs you out (1.135.228)', () => {
     eq([refused, app('el.authGate.hidden'), app('getStoredIdToken()') === before, app('appEntered')], [true, true, true, true]);
   });
 });
+
+suite('The sign-in screen says why it came back (1.135.229)', () => {
+  const b64 = (o) => btoa(JSON.stringify(o)).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_'), now = () => Math.floor(Date.now() / 1000);
+  test('which request, the reason, and what sign-in it carried', () => {
+    const t = 'cs1.' + b64({ e: 'a@b.c', iat: now() - 2 * 3600, exp: now() + 13 * 86400 }) + '.sig';
+    const s = app('authRefusalText')({ what: 'loading your crate', after: true, reason: 'expired', error: 'unauthorized', token: t });
+    ok(/refused: loading your crate \(after renewing/.test(s)); ok(/backend said: unauthorized, expired/.test(s)); ok(/a CRATE session/.test(s)); ok(/issued 120 min ago/.test(s)); ok(/^CRATE \d/.test(s));
+    ok(!/a@b\.c|cs1\./.test(s));                                     // never the address or the token
+  });
+  test('a Google sign-in issued "in the future" points at this computer\'s clock', () => {
+    const g = b64({ alg: 'RS256' }) + '.' + b64({ email: 'a@b.c', iat: now() + 3600, exp: now() + 7200 }) + '.x';
+    ok(/clock is behind/.test(app('authRefusalText')({ what: 'loading your crate', reason: '', error: 'unauthorized', token: g })));
+  });
+});

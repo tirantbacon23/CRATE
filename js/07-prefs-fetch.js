@@ -423,7 +423,7 @@ async function fetchCatalogOnce(opts) {
   const snap = opts.snapData || null;          // (1.135.2) the copy kept from last time (catalogSnapLoad): shown at once, no request
   if (!snap && !opts.retried && tokenExpMs(getStoredIdToken()) && tokenExpMs(getStoredIdToken()) < Date.now() + 30000) await authRenew();          // about to run out: renew first
   const idToken = getStoredIdToken();
-  if (!idToken) { handleAuthError(); return; }
+  if (!idToken) { authNoteRefusal('loading your crate', null); handleAuthError(); return; }
   let authRetry = false;
 
   // Guards against the visible symptom of double-tapping Refresh (or the
@@ -474,6 +474,7 @@ async function fetchCatalogOnce(opts) {
     if (typeof window.crateBootProgress === 'function') window.crateBootProgress(74, 'Laying out your crate…');
     if (!snap && quiet && (opts.staleTries || 0) < 3 && (writing || catalogWrites.inFlight || catalogWrites.started !== writeGen)) { await catalogWritesSettled(); return { stale: true }; }          // read while the sheet was being written: done again
     if (isAuthError(data)) {                                        // the token ran out: renew it quietly and load again, once
+      authNoteRefusal('loading your crate', data, !!opts.retried);          // (1.135.229) what the sign-in screen says about it (see authRefusalText)
       if (data.reason === 'not_allowed') { handleAuthError(authRefusedMessage(data)); return; }          // (1.121.0) renewing won't help
       if (!opts.retried && await authRenew()) { authRetry = true; return; }
       handleAuthError(); return;
