@@ -1462,3 +1462,20 @@ suite('Downloads view (1.130.0)', () => {
   });
 });
 
+
+suite('A refused background question never signs you out (1.135.228)', () => {
+  test('the access list, profiles and the music database are background questions; saves are not', () => {
+    const f = app('postIsBackgroundAsk');
+    eq(['accessList', 'accessAnswer', 'profiles', 'masterState', 'masterMusicState', 'editAlbum', 'addAlbums', 'profileCreate'].map(a => f({ action: a })), [true, true, true, true, true, false, false, false]);
+  });
+  test('a backend that refuses the access list (not an admin, or an older Code.gs) leaves you signed in', async () => {
+    const w = app('window'), real = w.fetch, before = app('getStoredIdToken()');
+    w.fetch = function (url, opts) {
+      try { if (JSON.parse((opts && opts.body) || '{}').action === 'accessList') return Promise.resolve(new w.Response(JSON.stringify({ error: 'unauthorized' }), { headers: { 'Content-Type': 'application/json' } })); } catch (e) { /* not JSON */ }
+      return real.apply(this, arguments);
+    };
+    let refused = false;
+    try { await app('postUpdate')({ action: 'accessList' }); } catch (e) { refused = /unauthorized/.test(String(e && e.message)); } finally { w.fetch = real; }
+    eq([refused, app('el.authGate.hidden'), app('getStoredIdToken()') === before, app('appEntered')], [true, true, true, true]);
+  });
+});

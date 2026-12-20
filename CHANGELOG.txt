@@ -17,8 +17,13 @@
   it; everything after the first blank line becomes "Details"), indent the rest of the entry
   by ten spaces, and don't put a line of equals signs inside an entry. Newest entry on top.
 
-  CURRENT_VERSION: 1.135.227
+  CURRENT_VERSION: 1.135.228
 
+  1.135.228 — 2026-12-20 — Fix: signing in could end at once in "Your session expired". A background question the backend refused (the
+          access requests list, asked for as CRATE opens since 1.135.225, which only admins get and an older Code.gs doesn't know)
+          was taken for a sign-in that ran out, and signed you out. Questions for optional features (the access list, profiles, the
+          music database) now never sign you out: a refusal renews the sign-in only when the backend says it expired, and otherwise
+          that question just fails quietly. Saves and loading your crate still sign you out when the sign-in really ended.
   1.135.227 — 2026-11-23 — Clicking a release in a genre's page opens its popup (the quick peek) beside it, as in the library, and
           you stay on the genre; the deck is a click away from the popup. A double-click still plays it.
   1.135.226 — 2026-11-23 — A lookup given up after its time limit ("signal is aborted without reason") no longer shows as a red

@@ -601,6 +601,12 @@ function postWithAlbumIds(payload) {
 }
 function postRowsChanged() { if (typeof scheduleCatalogSync === 'function') scheduleCatalogSync(1500); }
 
+// (1.135.228) Questions CRATE asks the backend by itself, for optional features: the access requests list (admins only), the profiles list,
+// the music database. A refusal there means "not for you" (not one of ADMIN_EMAILS, a backend without that feature) as often as a sign-in
+// that ran out, and one of them signed you out: since 1.135.225 the access list is asked for as CRATE opens, so a backend that refused it
+// sent you straight back to "Your session expired" after every sign-in. For these, a refusal only renews the sign-in when the backend says
+// it expired, and otherwise just fails, quietly: a sign-in that really ended is still found by the next load or save.
+function postIsBackgroundAsk(payload) { return /^(access|master)/.test(String(payload && payload.action || '')) || (payload && payload.action) === 'profiles'; }
 function postUpdate(payload, retried) {
   if (!retried) payload = postWithAlbumIds(payload);
   const idToken = getStoredIdToken();
@@ -613,6 +619,10 @@ function postUpdate(payload, retried) {
     headers: { 'Content-Type': 'text/plain;charset=utf-8' }, // avoids CORS preflight against Apps Script
     body: JSON.stringify(Object.assign({}, payload, { idToken }))
   }).finally(catalogWriteEnd).then(r => r.json()).then(data => {
+    if (isAuthError(data) && postIsBackgroundAsk(payload)) {        // (1.135.228) an optional feature refused: never a reason to sign you out (see postIsBackgroundAsk)
+      if (data.reason === 'expired' && !retried) return authRenew().then(ok => { if (ok) return postUpdate(payload, true); throw new Error('unauthorized'); });
+      throw new Error('unauthorized');
+    }
     if (isAuthError(data)) {                                        // refused: renew the token quietly and send the same change again, once
       if (data.reason === 'not_allowed') { handleAuthError(authRefusedMessage(data)); throw new Error('unauthorized'); }          // (1.121.0) renewing won't help
       if (!retried) return authRenew().then(ok => { if (ok) return postUpdate(payload, true); handleAuthError(); throw new Error('unauthorized'); });
