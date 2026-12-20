@@ -14,14 +14,35 @@ const GOOGLE_ID_TOKEN_KEY = 'crate_google_id_token_v1';
 let appEntered = false; // guards against enterApp() running twice (e.g. GIS auto-select + manual click)
 let eventsBound = false; // guards bindEvents()/makeResizable() against re-running on re-entry (see init())
 
+// (1.135.230) A sign-in the browser wouldn't keep. Saving it to localStorage failed without a word when this site's storage was full
+// (about 5 MB, which CRATE's caches can fill) or blocked, so straight after signing in CRATE found no sign-in and said "Your session
+// expired" ("backend said: nothing stored" on the sign-in screen). Now: the sign-in is also held in memory, so CRATE works for this
+// visit whatever the storage does; a full storage first gives up CRATE's own caches (covers found, lookups: all made again as needed) and
+// tries again; and if the browser still won't keep it, CRATE says so once it's open (you'd sign in each time you open it).
+let idTokenMem = null, idTokenKeepFailed = '';
+const CRATE_CACHE_KEY_RE = /^crate_.*(cache|_art_found_|_yt_info_)/;
+function storageFreeCaches() {                                       // -> characters freed
+  let freed = 0;
+  try { for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorage.key(i); if (k && CRATE_CACHE_KEY_RE.test(k)) { freed += (localStorage.getItem(k) || '').length; localStorage.removeItem(k); } } } catch (e) { /* storage blocked */ }
+  return freed;
+}
+function storageUsedChars() { let n = 0; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i) || ''; n += k.length + (localStorage.getItem(k) || '').length; } } catch (e) { return -1; } return n; }
 function getStoredIdToken() {
+  if (idTokenMem) return idTokenMem;
   try { return localStorage.getItem(GOOGLE_ID_TOKEN_KEY) || null; }
   catch (e) { return null; }
 }
 function setStoredIdToken(token) {
-  try { localStorage.setItem(GOOGLE_ID_TOKEN_KEY, token); } catch (e) { /* ignore */ }
+  idTokenMem = token || null; idTokenKeepFailed = '';
+  try { localStorage.setItem(GOOGLE_ID_TOKEN_KEY, token); return; } catch (e) { idTokenKeepFailed = (e && e.name) || 'blocked'; }
+  if (/quota/i.test(idTokenKeepFailed)) {                            // full: CRATE's own caches go first, then try again
+    const freed = storageFreeCaches();
+    try { localStorage.setItem(GOOGLE_ID_TOKEN_KEY, token); console.warn(`[CRATE sign-in] this browser's storage for CRATE was full: cleared ${Math.round(freed / 1024)} KB of caches to keep the sign-in`); idTokenKeepFailed = ''; return; } catch (e) { /* still full */ }
+  }
+  console.warn('[CRATE sign-in] this browser wouldn\u2019t keep the sign-in (' + idTokenKeepFailed + '): it is kept for this visit only');
 }
 function clearStoredIdToken() {
+  idTokenMem = null;
   try { localStorage.removeItem(GOOGLE_ID_TOKEN_KEY); } catch (e) { /* ignore */ }
 }
 
@@ -72,6 +93,8 @@ function authRefusalText(r) {
   const bits = [`CRATE ${typeof APP_VERSION === 'string' ? APP_VERSION : '?'}`, `refused: ${r.what}${r.after ? ' (after renewing the sign-in)' : ''}`, `backend said: ${[r.error, r.reason].filter(Boolean).join(', ') || 'no reason given'}`, `it carried ${kind}`];
   if (p.iat) bits.push(p.iat * 1000 > now + 120000 ? `issued ${min(p.iat * 1000 - now)} min in the FUTURE (this computer's clock is behind)` : `issued ${min(now - p.iat * 1000)} min ago`);
   if (p.exp) bits.push(p.exp * 1000 > now ? `runs out in ${min(p.exp * 1000 - now)} min` : `ran out ${min(now - p.exp * 1000)} min ago`);
+  if (idTokenKeepFailed) bits.push(`the browser wouldn't keep the sign-in (${idTokenKeepFailed})`);
+  { const used = storageUsedChars(); bits.push(used < 0 ? 'browser storage: blocked' : `browser storage: ${(used * 2 / 1048576).toFixed(1)} MB used`); }          // (UTF-16: two bytes a character)
   return bits.join(' \u00b7 ');
 }
 function handleAuthError(message) {
@@ -193,6 +216,7 @@ function enterApp() {
   el.authGate.hidden = true;
   el.app.hidden = false;
   init();
+  if (idTokenKeepFailed) setTimeout(() => { if (typeof flashGlobalToast === 'function') flashGlobalToast(`This browser wouldn\u2019t keep your sign-in (${/quota/i.test(idTokenKeepFailed) ? 'its storage for this site is full' : 'saving site data is blocked'}), so you\u2019ll sign in each time you open CRATE. In Chrome: the icon left of the address \u2192 Site settings \u2192 allow saving data, or Delete data for this site.`, { duration: 15000 }); }, 2500);          // (1.135.230)
 }
 
 function signOut() {

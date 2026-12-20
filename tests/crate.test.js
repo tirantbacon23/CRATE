@@ -1493,3 +1493,23 @@ suite('The sign-in screen says why it came back (1.135.229)', () => {
     ok(/clock is behind/.test(app('authRefusalText')({ what: 'loading your crate', reason: '', error: 'unauthorized', token: g })));
   });
 });
+
+suite('A sign-in the browser won\'t keep (1.135.230)', () => {
+  const withSetItem = (fake, fn) => { const w = app('window'), P = w.Storage.prototype, real = P.setItem; P.setItem = function (k, v) { return fake.call(this, k, v, real); }; try { return fn(w); } finally { P.setItem = real; } };
+  test('storage blocked: the sign-in is kept for this visit, and the sign-in screen would say why', () => {
+    const before = app('getStoredIdToken()');
+    try {
+      withSetItem(function (k, v, real) { if (k === 'crate_google_id_token_v1') throw new (app('window').DOMException)('no', 'SecurityError'); return real.call(this, k, v); }, () => app('setStoredIdToken')('tok.blocked.x'));
+      eq([app('getStoredIdToken()'), app('idTokenKeepFailed')], ['tok.blocked.x', 'SecurityError']);
+      ok(/wouldn't keep the sign-in \(SecurityError\)/.test(app('authRefusalText')({ what: 'loading your crate', error: 'nothing stored', token: '' })));
+    } finally { app('setStoredIdToken')(before); }
+  });
+  test('storage full: CRATE\'s caches go, and the sign-in is saved after all', () => {
+    const before = app('getStoredIdToken()'), w = app('window');
+    try {
+      w.localStorage.setItem('crate_yt_cache_v1', 'x'.repeat(1000)); w.localStorage.setItem('crate_trackfilter_test_pref', 'keep');
+      withSetItem(function (k, v, real) { if (k === 'crate_google_id_token_v1' && w.localStorage.getItem('crate_yt_cache_v1') !== null) throw new w.DOMException('full', 'QuotaExceededError'); return real.call(this, k, v); }, () => app('setStoredIdToken')('tok.full.x'));
+      eq([w.localStorage.getItem('crate_yt_cache_v1'), w.localStorage.getItem('crate_trackfilter_test_pref'), w.localStorage.getItem('crate_google_id_token_v1'), app('idTokenKeepFailed')], [null, 'keep', 'tok.full.x', '']);
+    } finally { w.localStorage.removeItem('crate_trackfilter_test_pref'); app('setStoredIdToken')(before); }
+  });
+});

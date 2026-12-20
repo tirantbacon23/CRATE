@@ -17,8 +17,14 @@
   it; everything after the first blank line becomes "Details"), indent the rest of the entry
   by ten spaces, and don't put a line of equals signs inside an entry. Newest entry on top.
 
-  CURRENT_VERSION: 1.135.229
+  CURRENT_VERSION: 1.135.230
 
+  1.135.230 — 2026-12-20 — Fix: signing in could go straight back to "Your session expired" ("backend said: nothing stored") when
+          the browser wouldn't keep the sign-in: this site's storage full (about 5 MB, which CRATE's caches can fill) or blocked. Saving
+          it failed without a word, so CRATE found no sign-in at once. Now the sign-in is also held in memory, so CRATE opens whatever
+          the storage does; a full storage first clears CRATE's own caches (covers found, lookups: made again as needed) and saves it
+          after all; and if the browser still won't keep it, CRATE says so once it's open, with what to change in Chrome. The sign-in
+          screen's small print also says how much browser storage is used.
   1.135.229 — 2026-12-20 — The sign-in screen says, in small print under "Your session expired", what sent you there: this CRATE's
           version, which request the backend refused (loading your crate, or which save), its reason, what sign-in that request
           carried (a CRATE session or Google's), how old it was and when it runs out, and if the computer's clock looks wrong. That
